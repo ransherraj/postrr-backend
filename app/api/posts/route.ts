@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { handleRouteError, json, HttpError } from "@/lib/errors";
@@ -10,6 +11,7 @@ import { blockedIdsFor, mutedIdsFor } from "@/lib/visibility";
 import { mediaKind } from "@/lib/media";
 import { publicUrlForKey } from "@/lib/storage";
 import { redisGet, redisSet } from "@/lib/redis-cache";
+import { notifyPostFollowers } from "@/lib/notifications";
 
 const detailsSchema = z
   .object({
@@ -227,6 +229,13 @@ export async function POST(req: Request) {
         ...media,
       },
       include: postInclude(user.id),
+    });
+    after(async () => {
+      try {
+        await notifyPostFollowers(user.id, post.id);
+      } catch (error: unknown) {
+        console.error("Could not notify followers about a new post", error);
+      }
     });
     return json(serializePost(post, user.id), 201);
   } catch (error) {

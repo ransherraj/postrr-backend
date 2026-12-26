@@ -69,6 +69,7 @@ enum NotificationType {
   FOLLOW_REQUEST
   GROUP_INVITE
   MESSAGE
+  POST
   REPORT
   SYSTEM
 }
@@ -106,6 +107,7 @@ model User {
   website             String?   @db.VarChar(200)
   designation         String?   @db.VarChar(120)
   socialLinks         Json?     @db.JsonB
+  hobbies             String[]  @default([])
   role                Role          @default(USER)
   onboardingComplete  Boolean       @default(false)
   isPrivate           Boolean       @default(false)
@@ -115,6 +117,7 @@ model User {
   notifyComments      Boolean       @default(true)
   notifyFollows       Boolean       @default(true)
   notifyMessages      Boolean       @default(true)
+  notifyPosts         Boolean       @default(true)
   theme               String        @default("dark") @db.VarChar(16)
   deletedAt           DateTime?
   createdAt           DateTime      @default(now())
@@ -461,7 +464,7 @@ model Upload {
 model PushToken {
   id        String   @id @default(cuid())
   userId    String
-  token     String   @unique @db.VarChar(255)
+  token     String   @unique @db.VarChar(4096)
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

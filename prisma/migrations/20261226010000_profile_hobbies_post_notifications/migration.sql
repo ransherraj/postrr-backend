@@ -1,0 +1,5 @@
+ALTER TABLE "User"
+    ADD COLUMN "hobbies" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+    ADD COLUMN "notifyPosts" BOOLEAN NOT NULL DEFAULT true;
+
+ALTER TYPE "NotificationType" ADD VALUE 'POST';

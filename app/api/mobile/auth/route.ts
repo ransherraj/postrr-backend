@@ -141,6 +141,17 @@ export async function POST(req: Request) {
         username: user.username,
         image: user.image,
         onboardingComplete: user.onboardingComplete,
+        bio: user.bio,
+        location: user.location,
+        website: user.website,
+        designation: user.designation,
+        socialLinks: user.socialLinks,
+        hobbies: user.hobbies,
+        notifyLikes: user.notifyLikes,
+        notifyComments: user.notifyComments,
+        notifyFollows: user.notifyFollows,
+        notifyMessages: user.notifyMessages,
+        notifyPosts: user.notifyPosts,
       },
     });
   } catch (error) {

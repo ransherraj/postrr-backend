@@ -24,6 +24,8 @@ const socialLinksSchema = z.object({
   tiktok: safeHttpUrl.optional(),
 });
 
+const hobbiesSchema = z.array(z.string().trim().min(1).max(30)).max(20);
+
 const patchSchema = z.object({
   username: z.string().min(3).max(24).regex(/^[a-z0-9_]+$/).optional(),
   name: z.string().min(1).max(80).optional(),
@@ -32,6 +34,7 @@ const patchSchema = z.object({
   website: safeHttpUrl.optional(),
   designation: z.string().max(120).optional(),
   socialLinks: socialLinksSchema.optional(),
+  hobbies: hobbiesSchema.optional(),
   image: z.string().max(1_400_000).refine((value) =>
     value.startsWith("https://") || value.startsWith("http://") || /^\/api\/media\/[a-zA-Z0-9._/-]+$/.test(value) || /^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(value),
     "Use an image URL or a Postrr media link",
@@ -43,6 +46,7 @@ const patchSchema = z.object({
   notifyComments: z.boolean().optional(),
   notifyFollows: z.boolean().optional(),
   notifyMessages: z.boolean().optional(),
+  notifyPosts: z.boolean().optional(),
   theme: z.enum(["dark", "midnight", "light"]).optional(),
   role: z.unknown().optional(),
 });
@@ -61,6 +65,7 @@ export async function GET(req: Request) {
       website: user.website,
       designation: user.designation,
       socialLinks: user.socialLinks,
+      hobbies: user.hobbies,
       image: user.image,
       role: user.role,
       onboardingComplete: user.onboardingComplete,
@@ -71,6 +76,7 @@ export async function GET(req: Request) {
       notifyComments: user.notifyComments,
       notifyFollows: user.notifyFollows,
       notifyMessages: user.notifyMessages,
+      notifyPosts: user.notifyPosts,
       theme: user.theme,
       createdAt: user.createdAt,
     };
@@ -122,6 +128,7 @@ export async function PATCH(req: Request) {
         website: typeof safe.website === "string" ? safe.website : undefined,
         designation: typeof safe.designation === "string" ? safe.designation : undefined,
         socialLinks: parsed.socialLinks ? JSON.parse(JSON.stringify(parsed.socialLinks)) as Prisma.InputJsonValue : undefined,
+        hobbies: parsed.hobbies,
         image: typeof safe.image === "string" ? safe.image : undefined,
         isPrivate: typeof safe.isPrivate === "boolean" ? safe.isPrivate : undefined,
         allowMessagesFrom:
@@ -136,6 +143,7 @@ export async function PATCH(req: Request) {
         notifyComments: typeof safe.notifyComments === "boolean" ? safe.notifyComments : undefined,
         notifyFollows: typeof safe.notifyFollows === "boolean" ? safe.notifyFollows : undefined,
         notifyMessages: typeof safe.notifyMessages === "boolean" ? safe.notifyMessages : undefined,
+        notifyPosts: typeof safe.notifyPosts === "boolean" ? safe.notifyPosts : undefined,
         theme:
           safe.theme === "dark" || safe.theme === "midnight" || safe.theme === "light"
             ? safe.theme

@@ -20,6 +20,7 @@ Standalone API server for the **Postrr** React Native mobile app (and any future
    - `GOOGLE_CLIENT_SECRET`
    - `GOOGLE_ANDROID_CLIENT_ID` (must match `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` in `mobile/.env`)
    - `GOOGLE_IOS_CLIENT_ID` (if building iOS)
+   - `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY` from a Firebase service account (required for Android FCM delivery; keep private; escaped `\\n` in the key is supported)
    - `STORAGE_DRIVER=mongodb` (or `s3`)
 4. Once deployed, confirm:
    - `GET https://<your-service>.onrender.com/` → `{ "ok": true, "service": "postrr-backend" }`

@@ -5,7 +5,7 @@ import { assertSameOrigin } from "@/lib/origin";
 import { handleRouteError, json } from "@/lib/errors";
 
 const schema = z.object({
-  token: z.string().min(20).max(255).regex(/^(Exponent|Expo)PushToken\[[^\]]+\]$/),
+  token: z.string().min(20).max(4096),
 });
 
 export async function POST(req: Request) {

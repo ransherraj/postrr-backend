@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { assertSameOrigin } from "@/lib/origin";
 import { handleRouteError, json, HttpError } from "@/lib/errors";
+import { redisDel } from "@/lib/redis-cache";
 
 const schema = z.object({ action: z.enum(["accept", "decline"]) });
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -22,12 +23,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         prisma.$executeRaw`UPDATE "ConversationMember" SET "status" = 'ACCEPTED', "lastReadAt" = NOW() WHERE "conversationId" = ${id} AND "userId" = ${user.id} AND "status" = 'PENDING'`,
         prisma.notification.updateMany({ where: { userId: user.id, type: "MESSAGE", entityId: id, readAt: null }, data: { readAt: new Date() } }),
       ]);
+      await redisDel(`conversations:v1:${user.id}`);
       return json({ ok: true, status: "ACCEPTED" });
     }
     await prisma.$transaction([
       prisma.conversationMember.delete({ where: { conversationId_userId: { conversationId: id, userId: user.id } } }),
       prisma.notification.updateMany({ where: { userId: user.id, type: "MESSAGE", entityId: id, readAt: null }, data: { readAt: new Date() } }),
     ]);
+    await redisDel(`conversations:v1:${user.id}`);
     return json({ ok: true, status: "DECLINED" });
   } catch (error) { return handleRouteError(error); }
 }
