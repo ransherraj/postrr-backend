@@ -1,0 +1,9 @@
+node_modules
+.next
+.env
+.env.local
+.env*.local
+storage/uploads
+next-env.d.ts
+tsconfig.tsbuildinfo
+npm-debug.log*
