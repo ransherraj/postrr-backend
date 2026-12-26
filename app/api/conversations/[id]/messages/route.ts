@@ -31,12 +31,29 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const storedRows = await getChatMessages(id, cursor ? { createdAt: new Date(cursor.createdAt), id: cursor.id } : undefined, take);
     const senderById = new Map(members.map((member) => [member.id, { id: member.id, name: member.name, username: member.username, image: member.image }]));
     const rows = storedRows.map((row) => ({ ...row, id: row._id, sender: senderById.get(row.senderId) ?? null }));
+    const reactions = rows.length
+      ? await prisma.messageReaction.findMany({
+          where: { conversationId: id, messageId: { in: rows.map((row) => row.id) } },
+          select: { messageId: true, userId: true },
+        })
+      : [];
+    const reactionsByMessage = new Map<string, string[]>();
+    for (const reaction of reactions) {
+      const users = reactionsByMessage.get(reaction.messageId) ?? [];
+      users.push(reaction.userId);
+      reactionsByMessage.set(reaction.messageId, users);
+    }
     const last = rows[rows.length - 1];
     return json({
-      items: rows.map((row) => ({
-        ...row,
-        readBy: members.filter((state) => state.userId !== user.id && state.lastReadAt >= row.createdAt).map((state) => state.userId),
-      })),
+      items: rows.map((row) => {
+        const likedBy = reactionsByMessage.get(row.id) ?? [];
+        return {
+          ...row,
+          liked: likedBy.includes(user.id),
+          likeCount: likedBy.length,
+          readBy: members.filter((state) => state.userId !== user.id && state.lastReadAt >= row.createdAt).map((state) => state.userId),
+        };
+      }),
       nextCursor: last ? encodeCursor(last.createdAt, last.id) : null,
     });
   } catch (error) {

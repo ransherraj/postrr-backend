@@ -38,6 +38,10 @@ export async function getChatMessages(conversationId: string, after?: { createdA
   return (await messagesCollection()).find(filter).sort({ createdAt: 1, _id: 1 }).limit(limit).toArray();
 }
 
+export async function getChatMessage(conversationId: string, messageId: string) {
+  return (await messagesCollection()).findOne({ _id: messageId, conversationId, deletedAt: null });
+}
+
 export async function addChatMessage(conversationId: string, senderId: string, body: string) {
   const message: MongoMessage = { _id: randomUUID(), conversationId, senderId, body, createdAt: new Date(), deletedAt: null };
   await (await messagesCollection()).insertOne(message);
