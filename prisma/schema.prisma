@@ -145,6 +145,7 @@ model User {
   restrictsReceived   Restrict[]          @relation("Restricted")
   auditLogs           AuditLog[]
   uploads             Upload[]
+  pushTokens          PushToken[]
 
   @@index([createdAt])
   @@index([role, createdAt])
@@ -455,6 +456,17 @@ model Upload {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+model PushToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique @db.VarChar(255)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model RateLimitHit {
