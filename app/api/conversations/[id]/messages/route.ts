@@ -64,10 +64,18 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       }
     }
     const body = schema.parse(await req.json());
-    let parsed: { v?: number; keys?: Record<string, string> };
-    try { parsed = JSON.parse(body.body); } catch { throw new HttpError(400, "Messages must be end-to-end encrypted"); }
-    if (parsed.v !== 1 || !parsed.keys || acceptedMembers.some((member) => !parsed.keys?.[member.userId]) || !parsed.keys[user.id]) {
-      throw new HttpError(400, "Encrypted message is missing a recipient key");
+    let parsed: { v?: number; keys?: Record<string, string>; text?: string };
+    try { parsed = JSON.parse(body.body); } catch { throw new HttpError(400, "Invalid message format"); }
+    if (parsed.v === 1) {
+      if (!parsed.keys || acceptedMembers.some((member) => !parsed.keys?.[member.userId]) || !parsed.keys[user.id]) {
+        throw new HttpError(400, "Encrypted message is missing a recipient key");
+      }
+    } else if (parsed.v === 2) {
+      if (typeof parsed.text !== "string" || !parsed.text.trim() || parsed.text.length > 4000) {
+        throw new HttpError(400, "Message text must be between 1 and 4000 characters");
+      }
+    } else {
+      throw new HttpError(400, "Unsupported message version");
     }
     const stored = await addChatMessage(id, user.id, body.body);
     const sender = convo.members.find((member) => member.userId === user.id)?.user ?? null;

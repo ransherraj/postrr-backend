@@ -9,6 +9,7 @@ export const ALLOWED_MIME = new Set([
   "image/gif",
   "video/mp4",
   "video/webm",
+  "video/quicktime",
 ]);
 
 export const BLOCKED_EXTENSIONS = new Set([
@@ -56,6 +57,10 @@ const MAGIC: { mime: string; test: (b: Buffer) => boolean }[] = [
     test: (b) => b.length >= 12 && b.subarray(4, 8).toString("ascii") === "ftyp",
   },
   {
+    mime: "video/quicktime",
+    test: (b) => b.length >= 12 && b.subarray(4, 8).toString("ascii") === "ftyp",
+  },
+  {
     mime: "video/webm",
     test: (b) => b.length >= 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3,
   },
@@ -69,7 +74,7 @@ export function mediaKind(mime: string): "IMAGE" | "VIDEO" | "DOCUMENT" {
 
 export function validateDeclaredMedia(mime: string, size: number, filename?: string, allowAnyFile = false) {
   if (!Number.isFinite(size) || size <= 0 || size > MAX_MEDIA_BYTES) {
-    throw new Error("File must be between 1 byte and 10MB");
+    throw new Error("File must be between 1 byte and 100MB");
   }
   if (ALLOWED_MIME.has(mime)) return;
   if (!allowAnyFile) {
@@ -90,7 +95,8 @@ export function detectMimeFromMagic(bytes: Buffer): string | null {
 
 export function assertMagicMatches(bytes: Buffer, declaredMime: string) {
   const detected = detectMimeFromMagic(bytes);
-  if (!detected || detected !== declaredMime) {
+  const qtMatch = declaredMime === "video/quicktime" && detected === "video/mp4";
+  if (!detected || (detected !== declaredMime && !qtMatch)) {
     throw new Error("File content does not match declared type");
   }
 }

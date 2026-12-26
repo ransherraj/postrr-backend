@@ -135,8 +135,8 @@ export async function readObjectHead(
     const bucket = await gridfs();
     const file = await bucket.find({ filename: key }).sort({ uploadDate: -1 }).limit(1).next();
     if (!file) throw new Error("Stored media not found");
-    const body = await streamToBuffer(bucket.openDownloadStream(file._id));
-    return { head: body.subarray(0, bytes), totalSize: file.length };
+    const head = await streamToBuffer(bucket.openDownloadStream(file._id, { start: 0, end: Math.min(bytes, file.length) }));
+    return { head, totalSize: file.length };
   }
   const dest = resolveLocalPath(key);
   const info = await stat(dest);

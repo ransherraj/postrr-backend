@@ -12,6 +12,7 @@ function isPublic(pathname: string) {
   if (PUBLIC_PATHS.has(pathname)) return true;
   if (pathname.startsWith("/api/auth/")) return true;
   if (pathname.startsWith("/api/health")) return true;
+  if (pathname.startsWith("/api/media/")) return true;
   return false;
 }
 

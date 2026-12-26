@@ -40,12 +40,19 @@ export async function GET() {
     const items = memberships.map((row) => {
         const summary = summaries.get(row.conversationId);
         const lastMessage = summary?.lastMessage;
+        let preview = "🔒 Encrypted message";
+        if (lastMessage?.body) {
+          try {
+            const parsed = JSON.parse(lastMessage.body) as { v?: number; text?: string };
+            if (parsed.v === 2 && typeof parsed.text === "string") preview = parsed.text.slice(0, 60);
+          } catch { /* keep default */ }
+        }
         return {
           id: row.conversation.id,
           type: row.conversation.type,
           title: row.conversation.title,
           members: row.conversation.members.map((member) => member.user),
-          lastMessage: lastMessage ? { id: lastMessage._id, createdAt: lastMessage.createdAt, body: "🔒 Encrypted message" } : null,
+          lastMessage: lastMessage ? { id: lastMessage._id, createdAt: lastMessage.createdAt, body: preview } : null,
           unread: summary?.unread ?? 0,
           updatedAt: row.conversation.updatedAt,
         };

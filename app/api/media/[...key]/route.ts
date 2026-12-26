@@ -25,7 +25,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ key: string[] }
     if (range) {
       const { size } = await readObjectRange(objectKey, 0, 0);
       const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2] || 0));
-      const end = range[2] && range[1] ? Math.min(size - 1, Number(range[2])) : Math.min(size - 1, start + 1024 * 1024 - 1);
+      const end = range[2] && range[1] ? Math.min(size - 1, Number(range[2])) : Math.min(size - 1, start + 2 * 1024 * 1024 - 1);
       if (start >= size || end < start) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
       const part = await readObjectRange(objectKey, start, end);
       const headers: Record<string, string> = {

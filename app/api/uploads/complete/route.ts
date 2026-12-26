@@ -25,7 +25,7 @@ export async function POST(req: Request) {
         where: { id: upload.id },
         data: { status: "REJECTED" },
       });
-      throw new HttpError(400, "File size mismatch or exceeds 10MB");
+      throw new HttpError(400, "File size mismatch or exceeds 100MB");
     }
     if (isRichMediaMime(upload.mimeType)) {
       try {
