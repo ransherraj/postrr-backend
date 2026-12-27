@@ -18,7 +18,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
           { status: "ACTIVE" },
           { status: "RINGING", createdAt: { gte: new Date(Date.now() - 5 * 60_000) } },
         ],
-        participants: { some: { userId: user.id } },
+        participants: { some: { userId: user.id, status: { in: ["RINGING", "ACCEPTED"] } } },
       },
       include: {
         participants: {
