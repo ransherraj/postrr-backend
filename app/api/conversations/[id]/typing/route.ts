@@ -6,6 +6,25 @@ import { handleRouteError, json, HttpError } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
 
 const schema = z.object({ typing: z.boolean() });
+export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await requireUser();
+    const { id } = await ctx.params;
+    const membership = await prisma.conversationMember.findUnique({
+      where: { conversationId_userId: { conversationId: id, userId: user.id } },
+      select: { status: true },
+    });
+    if (membership?.status !== "ACCEPTED") throw new HttpError(403, "Not a member of this conversation");
+    const states = await prisma.typingState.findMany({
+      where: { conversationId: id, userId: { not: user.id }, expiresAt: { gt: new Date() } },
+      select: { user: { select: { id: true, name: true, username: true, image: true } } },
+    });
+    return json({ users: states.map((state) => state.user) });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+}
+
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);

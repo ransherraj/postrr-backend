@@ -11,6 +11,7 @@ const pushCopy: Record<NotificationType, { title: string; body: string }> = {
   FOLLOW_REQUEST: { title: "Follow request", body: "Someone requested to follow you." },
   GROUP_INVITE: { title: "Group invitation", body: "You have a new group invitation." },
   MESSAGE: { title: "New message", body: "You received a new message." },
+  CALL: { title: "Incoming call", body: "Someone is calling you on Postrr." },
   MENTION: { title: "You were mentioned", body: "Someone mentioned you on Postrr." },
   POST: { title: "New post", body: "Someone you follow shared a post." },
   REPORT: { title: "Postrr update", body: "You have a new notification." },
@@ -33,7 +34,13 @@ function getFirebaseMessaging() {
   return getMessaging(app);
 }
 
-async function sendPush(tokens: PushTarget[], type: NotificationType, entityId?: string, notificationId?: string) {
+async function sendPush(
+  tokens: PushTarget[],
+  type: NotificationType,
+  entityId?: string,
+  notificationId?: string,
+  payload?: Record<string, string>,
+) {
   const messaging = getFirebaseMessaging();
   for (let offset = 0; offset < tokens.length; offset += 500) {
     const batch = tokens.slice(offset, offset + 500);
@@ -42,12 +49,13 @@ async function sendPush(tokens: PushTarget[], type: NotificationType, entityId?:
       notification: pushCopy[type],
       android: {
         priority: "high",
-        notification: { channelId: "postrr-alerts", sound: "default" },
+        notification: { channelId: type === "CALL" ? "postrr-calls" : "postrr-alerts", sound: "default" },
       },
       data: {
         type,
         ...(entityId ? { entityId } : {}),
         ...(notificationId ? { notificationId } : {}),
+        ...payload,
       },
     });
     const staleIds = result.responses
@@ -107,7 +115,7 @@ export async function notify(input: {
   });
   try {
     const tokens = await prisma.pushToken.findMany({ where: { userId: input.userId }, select: { id: true, token: true } });
-    await sendPush(tokens, input.type, input.entityId, notification.id);
+    await sendPush(tokens, input.type, input.entityId, notification.id, input.payload);
   } catch (error: unknown) {
     console.error("Could not deliver push notification", error);
   }

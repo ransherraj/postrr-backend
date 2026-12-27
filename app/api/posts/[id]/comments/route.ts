@@ -18,6 +18,8 @@ function nest(
     parentId: string | null;
     body: string;
     createdAt: Date;
+    updatedAt: Date;
+    editedAt: Date | null;
     deletedAt: Date | null;
     author: { id: string; name: string | null; username: string | null; image: string | null };
   }>,
@@ -35,6 +37,7 @@ function nest(
       body: comment.deletedAt ? "[removed]" : comment.body,
       deleted: Boolean(comment.deletedAt),
       createdAt: comment.createdAt,
+      edited: Boolean(comment.editedAt),
       author: comment.author,
       replies: walk(comment.id),
     }));

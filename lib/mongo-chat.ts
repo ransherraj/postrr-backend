@@ -38,8 +38,49 @@ export async function getChatMessages(conversationId: string, after?: { createdA
   return (await messagesCollection()).find(filter).sort({ createdAt: 1, _id: 1 }).limit(limit).toArray();
 }
 
+export async function getChatMessagePage(
+  conversationId: string,
+  cursor?: { createdAt: Date; id: string },
+  direction: "before" | "after" = "after",
+  limit = 40,
+  since?: Date | null,
+) {
+  const filter: Filter<MongoMessage> = { conversationId };
+  if (since) filter.createdAt = { $gt: since };
+  if (cursor) {
+    const cursorCondition = direction === "before"
+      ? [
+          { createdAt: { $lt: cursor.createdAt } },
+          { createdAt: cursor.createdAt, _id: { $lt: cursor.id } },
+        ]
+      : [
+          { createdAt: { $gt: cursor.createdAt } },
+          { createdAt: cursor.createdAt, _id: { $gt: cursor.id } },
+        ];
+    if (since) filter.$and = [{ $or: cursorCondition }];
+    else filter.$or = cursorCondition;
+  }
+  const ascending = direction === "after";
+  const rows = await (await messagesCollection())
+    .find(filter)
+    .sort({ createdAt: ascending ? 1 : -1, _id: ascending ? 1 : -1 })
+    .limit(limit + 1)
+    .toArray();
+  const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  if (!ascending) page.reverse();
+  return { items: page, hasMore };
+}
+
 export async function getChatMessage(conversationId: string, messageId: string) {
   return (await messagesCollection()).findOne({ _id: messageId, conversationId, deletedAt: null });
+}
+
+export async function deleteChatMessage(conversationId: string, messageId: string, deletedAt: Date) {
+  return (await messagesCollection()).updateOne(
+    { _id: messageId, conversationId, deletedAt: null },
+    { $set: { body: JSON.stringify({ v: 2, text: "This message was deleted" }), deletedAt } },
+  );
 }
 
 export async function addChatMessage(conversationId: string, senderId: string, body: string) {

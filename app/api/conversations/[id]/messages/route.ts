@@ -8,7 +8,7 @@ import { decodeCursor, encodeCursor } from "@/lib/pagination";
 import { notify, notifyMentions } from "@/lib/notifications";
 import { rateLimit } from "@/lib/rate-limit";
 import { isBlockedEitherWay } from "@/lib/visibility";
-import { addChatMessage, getChatMessages } from "@/lib/mongo-chat";
+import { addChatMessage, getChatMessagePage } from "@/lib/mongo-chat";
 import { redisDel } from "@/lib/redis-cache";
 
 const schema = z.object({
@@ -19,42 +19,68 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   try {
     const user = await requireUser();
     const { id } = await ctx.params;
-    const members = await prisma.$queryRaw<Array<{ userId: string; lastReadAt: Date; id: string; name: string | null; username: string | null; image: string | null }>>`
-      SELECT cm."userId", cm."lastReadAt", u."id", u."name", u."username", u."image"
+    const members = await prisma.$queryRaw<Array<{ userId: string; lastReadAt: Date; clearedAt: Date | null; id: string; name: string | null; username: string | null; image: string | null }>>`
+      SELECT cm."userId", cm."lastReadAt", cm."clearedAt", u."id", u."name", u."username", u."image"
       FROM "ConversationMember" AS cm JOIN "User" AS u ON u."id" = cm."userId"
       WHERE cm."conversationId" = ${id} AND cm."status" = 'ACCEPTED'
     `;
     if (!members.some((member) => member.userId === user.id)) throw new HttpError(403, "Accept this group invitation before opening the conversation");
     const url = new URL(req.url);
-    const cursor = decodeCursor(url.searchParams.get("cursor"));
+    const older = decodeCursor(url.searchParams.get("before"));
+    const newer = decodeCursor(url.searchParams.get("after"));
     const take = 40;
-    const storedRows = await getChatMessages(id, cursor ? { createdAt: new Date(cursor.createdAt), id: cursor.id } : undefined, take);
+    const direction = older ? "before" : newer ? "after" : "before";
+    const cursor = older ?? newer;
+    const page = await getChatMessagePage(
+      id,
+      cursor ? { createdAt: new Date(cursor.createdAt), id: cursor.id } : undefined,
+      direction,
+      take,
+      members.find((member) => member.userId === user.id)?.clearedAt,
+    );
+    const storedRows = page.items;
     const senderById = new Map(members.map((member) => [member.id, { id: member.id, name: member.name, username: member.username, image: member.image }]));
-    const rows = storedRows.map((row) => ({ ...row, id: row._id, sender: senderById.get(row.senderId) ?? null }));
+    const hidden = storedRows.length
+      ? await prisma.messageDeletion.findMany({
+          where: { conversationId: id, userId: user.id, messageId: { in: storedRows.map((row) => row._id) } },
+          select: { messageId: true },
+        })
+      : [];
+    const hiddenIds = new Set(hidden.map((row) => row.messageId));
+    const rows = storedRows
+      .filter((row) => !hiddenIds.has(row._id))
+      .map((row) => ({ ...row, id: row._id, sender: senderById.get(row.senderId) ?? null }));
     const reactions = rows.length
       ? await prisma.messageReaction.findMany({
           where: { conversationId: id, messageId: { in: rows.map((row) => row.id) } },
-          select: { messageId: true, userId: true },
+          select: { messageId: true, userId: true, emoji: true },
         })
       : [];
-    const reactionsByMessage = new Map<string, string[]>();
+    const reactionsByMessage = new Map<string, Array<{ userId: string; emoji: string }>>();
     for (const reaction of reactions) {
-      const users = reactionsByMessage.get(reaction.messageId) ?? [];
-      users.push(reaction.userId);
-      reactionsByMessage.set(reaction.messageId, users);
+      const items = reactionsByMessage.get(reaction.messageId) ?? [];
+      items.push({ userId: reaction.userId, emoji: reaction.emoji });
+      reactionsByMessage.set(reaction.messageId, items);
     }
-    const last = rows[rows.length - 1];
+    const firstStored = storedRows[0];
+    const lastStored = storedRows[storedRows.length - 1];
     return json({
       items: rows.map((row) => {
-        const likedBy = reactionsByMessage.get(row.id) ?? [];
+        const rowReactions = reactionsByMessage.get(row.id) ?? [];
         return {
           ...row,
-          liked: likedBy.includes(user.id),
-          likeCount: likedBy.length,
+          deleted: Boolean(row.deletedAt),
+          liked: rowReactions.some((reaction) => reaction.userId === user.id && reaction.emoji === "❤️"),
+          likeCount: rowReactions.length,
+          reactions: rowReactions,
           readBy: members.filter((state) => state.userId !== user.id && state.lastReadAt >= row.createdAt).map((state) => state.userId),
         };
       }),
-      nextCursor: last ? encodeCursor(last.createdAt, last.id) : null,
+      olderCursor: direction === "before" && page.hasMore && firstStored
+        ? encodeCursor(firstStored.createdAt, firstStored._id)
+        : null,
+      nextCursor: lastStored ? encodeCursor(lastStored.createdAt, lastStored._id) : null,
+      hasMore: page.hasMore,
     });
   } catch (error) {
     return handleRouteError(error);
@@ -101,8 +127,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       await Promise.all([
         prisma.conversation.update({ where: { id }, data: { updatedAt: new Date() } }),
         prisma.conversationMember.updateMany({
-          where: { conversationId: id, userId: { not: user.id }, status: "ACCEPTED" },
-          data: { isArchived: false },
+          where: { conversationId: id, status: "ACCEPTED" },
+          data: { isArchived: false, isDeleted: false },
         }),
       ]);
       await Promise.all([
@@ -123,7 +149,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           : []),
       ]);
     });
-    return json(message, 201);
+    return json({ ...message, nextCursor: encodeCursor(stored.createdAt, stored._id) }, 201);
   } catch (error) {
     return handleRouteError(error);
   }

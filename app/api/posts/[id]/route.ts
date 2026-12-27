@@ -7,6 +7,8 @@ import { canHideContent, canSoftDeletePost } from "@/lib/rbac";
 import { postInclude, serializePost } from "@/lib/posts";
 import { writeAudit } from "@/lib/audit";
 import { blockedIdsFor } from "@/lib/visibility";
+import { mediaKind } from "@/lib/media";
+import { publicUrlForKey } from "@/lib/storage";
 
 const patchSchema = z.object({
   caption: z.string().min(1).max(4000).optional(),
@@ -44,7 +46,9 @@ const patchSchema = z.object({
     })
     .optional(),
   hide: z.boolean().optional(),
-});
+  uploadId: z.string().min(1).optional(),
+  removeMedia: z.boolean().optional(),
+}).refine((body) => !(body.uploadId && body.removeMedia), "Choose a replacement or remove the media, not both");
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -106,11 +110,46 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     }
 
     if (post.authorId !== user.id) throw new HttpError(403, "Forbidden");
+    let mediaUpdate: {
+      mediaKey?: string | null;
+      mediaUrl?: string | null;
+      mediaType?: "NONE" | "IMAGE" | "VIDEO" | "DOCUMENT";
+      mimeType?: string | null;
+      mediaSize?: number | null;
+      fileName?: string | null;
+    } = {};
+    if (body.uploadId) {
+      const upload = await prisma.upload.findUnique({ where: { id: body.uploadId } });
+      if (!upload || upload.userId !== user.id || upload.status !== "VERIFIED") {
+        throw new HttpError(400, "Replacement media is not verified");
+      }
+      const replacementType = mediaKind(upload.mimeType);
+      if ((post.kind === "REEL" && replacementType !== "VIDEO") ||
+        (post.kind === "PHOTO" && replacementType !== "IMAGE") ||
+        (post.kind === "FILE" && replacementType !== "DOCUMENT")) {
+        throw new HttpError(400, `This ${post.kind.toLowerCase()} requires compatible replacement media`);
+      }
+      mediaUpdate = {
+        mediaKey: upload.key,
+        mediaUrl: publicUrlForKey(upload.key),
+        mediaType: replacementType,
+        mimeType: upload.mimeType,
+        mediaSize: upload.size,
+        fileName: upload.fileName,
+      };
+    } else if (body.removeMedia) {
+      mediaUpdate = { mediaKey: null, mediaUrl: null, mediaType: "NONE", mimeType: null, mediaSize: null, fileName: null };
+    }
+    const currentDetails = post.details && typeof post.details === "object" && !Array.isArray(post.details)
+      ? post.details as Record<string, unknown>
+      : {};
     const updated = await prisma.post.update({
       where: { id },
       data: {
         caption: body.caption,
-        details: body.details,
+        ...(body.details ? { details: { ...currentDetails, ...body.details } } : {}),
+        editedAt: new Date(),
+        ...mediaUpdate,
       },
       include: postInclude(user.id),
     });

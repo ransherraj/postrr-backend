@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/session";
 import { handleRouteError, json, HttpError } from "@/lib/errors";
 import { assertSameOrigin } from "@/lib/origin";
 import { notify } from "@/lib/notifications";
+import { redisDel } from "@/lib/redis-cache";
 
 const createSchema = z.object({ type: z.enum(["VOICE", "VIDEO"]) });
 
@@ -11,6 +12,47 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     const user = await requireUser();
     const { id: conversationId } = await ctx.params;
+    if (new URL(_req.url).searchParams.get("history") === "1") {
+      const membership = await prisma.conversationMember.findUnique({
+        where: { conversationId_userId: { conversationId, userId: user.id } },
+        select: { status: true },
+      });
+      if (membership?.status !== "ACCEPTED") throw new HttpError(404, "Conversation not found");
+      const expiredCalls = await prisma.callSession.findMany({
+        where: { conversationId, status: "RINGING", createdAt: { lt: new Date(Date.now() - 5 * 60_000) } },
+        select: { id: true },
+      });
+      if (expiredCalls.length) {
+        const callIds = expiredCalls.map((call) => call.id);
+        const endedAt = new Date();
+        await prisma.$transaction([
+          prisma.callSession.updateMany({
+            where: { id: { in: callIds }, status: "RINGING" },
+            data: { status: "ENDED", endedAt },
+          }),
+          prisma.callParticipant.updateMany({
+            where: { callId: { in: callIds }, status: "RINGING" },
+            data: { status: "LEFT" },
+          }),
+        ]);
+      }
+      const calls = await prisma.callSession.findMany({
+        where: { conversationId, participants: { some: { userId: user.id } } },
+        select: {
+          id: true,
+          type: true,
+          status: true,
+          initiatorId: true,
+          createdAt: true,
+          answeredAt: true,
+          endedAt: true,
+          participants: { select: { userId: true, status: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      });
+      return json({ calls: calls.reverse() });
+    }
     const call = await prisma.callSession.findFirst({
       where: {
         conversationId,
@@ -76,12 +118,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         },
       },
     });
+    await prisma.conversationMember.updateMany({
+      where: { conversationId, status: "ACCEPTED" },
+      data: { isDeleted: false, isArchived: false },
+    });
+    await Promise.all(conversation.members.flatMap((member) => [
+      redisDel(`conversations:v1:${member.userId}:active`),
+      redisDel(`conversations:v1:${member.userId}:archived`),
+    ]));
     await Promise.all(conversation.members
       .filter((member) => member.userId !== user.id)
       .map((member) => notify({
         userId: member.userId,
         actorId: user.id,
-        type: "MESSAGE",
+        type: "CALL",
         entityId: conversationId,
         payload: { kind: "CALL", callId: call.id, callType: type },
       })));

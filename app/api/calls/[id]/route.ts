@@ -56,7 +56,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
           data: { status: nextStatus },
         });
         if (action === "accept") {
-          await tx.callSession.update({ where: { id }, data: { status: "ACTIVE" } });
+          await tx.callSession.updateMany({
+            where: { id, answeredAt: null },
+            data: { status: "ACTIVE", answeredAt: new Date() },
+          });
         } else {
           const remaining = await tx.callParticipant.count({ where: { callId: id, status: "RINGING" } });
           const accepted = await tx.callParticipant.count({ where: { callId: id, status: "ACCEPTED" } });

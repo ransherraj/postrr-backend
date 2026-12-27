@@ -30,6 +30,16 @@ services:
         sync: false
       - key: GOOGLE_MOBILE_CLIENT_ID
         sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
+      - key: TURN_URLS
+        sync: false
+      - key: TURN_SHARED_SECRET
+        sync: false
       - key: STORAGE_DRIVER
         value: mongodb
       - key: ALLOWED_ORIGINS

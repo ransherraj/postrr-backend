@@ -55,7 +55,7 @@ export function serializePost(post: PostWithMeta, viewerId?: string) {
   const likeCount = post._count?.likes ?? post.likes?.length ?? 0;
   const commentCount = post._count?.comments ?? 0;
   const bookmarkCount = post._count?.bookmarks ?? 0;
-  const edited = post.updatedAt.getTime() - post.createdAt.getTime() > 1500;
+  const edited = Boolean(post.editedAt);
   return {
     id: post.id,
     kind: post.kind,

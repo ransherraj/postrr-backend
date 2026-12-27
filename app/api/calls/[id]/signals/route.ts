@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { handleRouteError, json, HttpError } from "@/lib/errors";
 import { assertSameOrigin } from "@/lib/origin";
+import { decodeCursor, encodeCursor } from "@/lib/pagination";
 
 const createSchema = z.object({
   recipientId: z.string().min(1),
@@ -19,17 +20,23 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       select: { userId: true },
     });
     if (!participant) throw new HttpError(404, "Call not found");
-    const after = new URL(req.url).searchParams.get("after");
+    const after = decodeCursor(new URL(req.url).searchParams.get("after"));
     const signals = await prisma.callSignal.findMany({
       where: {
         callId: id,
         recipientId: user.id,
-        ...(after && !Number.isNaN(Date.parse(after)) ? { createdAt: { gt: new Date(after) } } : {}),
+        ...(after ? {
+          OR: [
+            { createdAt: { gt: new Date(after.createdAt) } },
+            { createdAt: new Date(after.createdAt), id: { gt: after.id } },
+          ],
+        } : {}),
       },
       orderBy: { createdAt: "asc" },
       take: 100,
     });
-    return json({ signals });
+    const last = signals[signals.length - 1];
+    return json({ signals, nextCursor: last ? encodeCursor(last.createdAt, last.id) : null });
   } catch (error) {
     return handleRouteError(error);
   }

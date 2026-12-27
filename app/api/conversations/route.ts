@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     const cached = await redisGet<{ items: unknown[] }>(cacheKey);
     if (cached) return json(cached);
     const memberships = await prisma.conversationMember.findMany({
-      where: { userId: user.id, status: "ACCEPTED", isArchived: archived },
+      where: { userId: user.id, status: "ACCEPTED", isArchived: archived, isDeleted: false },
       include: {
         conversation: {
           include: {

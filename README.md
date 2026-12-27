@@ -24,6 +24,7 @@ Standalone API server for the **Postrr** React Native mobile app (and any future
    - `GOOGLE_IOS_CLIENT_ID` (if building iOS)
    - `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY` from a Firebase service account (required for Android FCM delivery; keep private; escaped `\\n` in the key is supported)
    - `STORAGE_DRIVER=mongodb` (or `s3`)
+   - `TURN_URLS` and `TURN_SHARED_SECRET` for reliable calls across restrictive mobile networks (see below)
 4. Once deployed, confirm:
    - `GET https://<your-service>.onrender.com/` → `{ "ok": true, "service": "postrr-backend" }`
    - `GET https://<your-service>.onrender.com/api/health` → `{ "ok": true }`
@@ -35,7 +36,15 @@ Standalone API server for the **Postrr** React Native mobile app (and any future
 ## Media and calling
 
 - Photo filters are applied to verified image uploads on the backend with Sharp before the post is created.
-- Calls currently provide call controls and authenticated offer/answer/ICE signaling endpoints only; live audio/video requires a WebRTC media client and is not included.
+- WebRTC voice/video calls use STUN for direct peer connections and request short-lived TURN credentials from the backend. Without TURN, calls may remain disconnected on carrier-grade NATs or restrictive Wi-Fi.
+- Run a TURN server such as coturn on a host with a public IP, configure its shared-secret authentication, and set:
+  ```env
+  TURN_URLS=turn:turn.example.com:3478?transport=udp,turn:turn.example.com:3478?transport=tcp,turns:turn.example.com:5349?transport=tcp
+  TURN_SHARED_SECRET=<same secret configured in coturn>
+  ```
+  Open the TURN listener and relay UDP port range in the host firewall. Coturn is open-source and can be self-hosted, but the server and bandwidth may not be free; public STUN alone is free but cannot relay media.
+- Android incoming-call alerts use a high-importance, audible FCM channel. A fresh APK and the `20261227070000_call_chat_reliability` migration are required for call alerts, history, reactions, and message deletion.
+- Scheduled publishing depends on the Render Cron service in `render.yaml` running once per minute. Keep that service enabled and verify its logs show `Scheduled publisher completed`; posts due while it is offline publish when the worker next runs.
 
 ## Local development
 

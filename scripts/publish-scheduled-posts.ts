@@ -14,17 +14,20 @@ async function publishDuePosts() {
     select: { id: true, authorId: true, caption: true },
   });
 
+  let publishedCount = 0;
   for (const post of duePosts) {
     const published = await prisma.post.updateMany({
       where: { id: post.id, status: "SCHEDULED", scheduledAt: { lte: now } },
       data: { status: "PUBLISHED" },
     });
     if (published.count !== 1) continue;
+    publishedCount += 1;
     await Promise.all([
       notifyPostFollowers(post.authorId, post.id),
       notifyMentions({ text: post.caption, actorId: post.authorId, entityId: post.id }),
     ]);
   }
+  console.info(`Scheduled publisher completed: ${publishedCount} post(s) published.`);
 }
 
 publishDuePosts()
