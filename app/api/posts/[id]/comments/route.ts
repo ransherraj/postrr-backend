@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { handleRouteError, json, HttpError } from "@/lib/errors";
 import { assertSameOrigin } from "@/lib/origin";
-import { notify } from "@/lib/notifications";
+import { notify, notifyMentions } from "@/lib/notifications";
 import { isBlockedEitherWay, restrictedIdsFor } from "@/lib/visibility";
 import { isModerator } from "@/lib/rbac";
 
@@ -109,6 +109,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       type: "COMMENT",
       entityId: id,
     });
+    await notifyMentions({ text: body.body, actorId: user.id, entityId: id });
     return json(comment, 201);
   } catch (error) {
     return handleRouteError(error);

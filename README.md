@@ -10,6 +10,8 @@ Standalone API server for the **Postrr** React Native mobile app (and any future
    - **Build Command:** `npm install --legacy-peer-deps && npx prisma generate && npx prisma migrate deploy && npm run build`
    - **Start Command:** `npm start`
    - **Health Check Path:** `/api/health`
+   - The Blueprint also creates a **Cron Job** that runs `npm run scheduled:publish` every minute. Keep it enabled to publish scheduled posts and deliver their notifications.
+   - The build command applies the Prisma migrations, including scheduled posts, group membership/archive, call signaling, and image-filter metadata.
 3. Set environment variables (see `.env.example`):
    - `DATABASE_URL`
    - `MONGODB_URI` (and optional `MONGODB_DB`)
@@ -29,6 +31,11 @@ Standalone API server for the **Postrr** React Native mobile app (and any future
    ```env
    EXPO_PUBLIC_API_URL=https://<your-service>.onrender.com
    ```
+
+## Media and calling
+
+- Photo filters are applied to verified image uploads on the backend with Sharp before the post is created.
+- Calls currently provide call controls and authenticated offer/answer/ICE signaling endpoints only; live audio/video requires a WebRTC media client and is not included.
 
 ## Local development
 

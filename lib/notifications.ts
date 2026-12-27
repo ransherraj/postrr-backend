@@ -11,6 +11,7 @@ const pushCopy: Record<NotificationType, { title: string; body: string }> = {
   FOLLOW_REQUEST: { title: "Follow request", body: "Someone requested to follow you." },
   GROUP_INVITE: { title: "Group invitation", body: "You have a new group invitation." },
   MESSAGE: { title: "New message", body: "You received a new message." },
+  MENTION: { title: "You were mentioned", body: "Someone mentioned you on Postrr." },
   POST: { title: "New post", body: "Someone you follow shared a post." },
   REPORT: { title: "Postrr update", body: "You have a new notification." },
   SYSTEM: { title: "Postrr update", body: "You have a new notification." },
@@ -145,4 +146,32 @@ export async function notifyPostFollowers(authorId: string, postId: string) {
   } catch (error: unknown) {
     console.error("Could not deliver post notifications", error);
   }
+}
+
+export async function notifyMentions(input: {
+  text: string;
+  actorId: string;
+  entityId: string;
+  recipientIds?: string[];
+}) {
+  const usernames = [...new Set(
+    [...input.text.matchAll(/(?:^|[^a-zA-Z0-9_.])@([a-zA-Z0-9_]{3,24})/g)]
+      .flatMap((match) => match[1] ? [match[1].toLowerCase()] : []),
+  )];
+  if (!usernames.length) return;
+
+  const recipients = await prisma.user.findMany({
+    where: {
+      username: { in: usernames },
+      deletedAt: null,
+      ...(input.recipientIds ? { id: { in: input.recipientIds } } : {}),
+    },
+    select: { id: true },
+  });
+  await Promise.all(recipients.map((recipient) => notify({
+    userId: recipient.id,
+    actorId: input.actorId,
+    type: "MENTION",
+    entityId: input.entityId,
+  })));
 }

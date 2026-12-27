@@ -14,14 +14,15 @@ const createSchema = z.object({
   title: z.string().max(80).optional(),
 });
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const user = await requireUser();
-    const cacheKey = `conversations:v1:${user.id}`;
+    const archived = new URL(req.url).searchParams.get("archived") === "1";
+    const cacheKey = `conversations:v1:${user.id}:${archived ? "archived" : "active"}`;
     const cached = await redisGet<{ items: unknown[] }>(cacheKey);
     if (cached) return json(cached);
     const memberships = await prisma.conversationMember.findMany({
-      where: { userId: user.id, status: "ACCEPTED" },
+      where: { userId: user.id, status: "ACCEPTED", isArchived: archived },
       include: {
         conversation: {
           include: {
@@ -55,6 +56,7 @@ export async function GET() {
           lastMessage: lastMessage ? { id: lastMessage._id, createdAt: lastMessage.createdAt, body: preview } : null,
           unread: summary?.unread ?? 0,
           updatedAt: row.conversation.updatedAt,
+          isArchived: row.isArchived,
         };
       });
     const result = { items };
@@ -139,7 +141,10 @@ export async function POST(req: Request) {
         payload: { kind: "GROUP_INVITE" },
       })));
     }
-    await Promise.all(uniqueIds.map((id) => redisDel(`conversations:v1:${id}`)));
+    await Promise.all(uniqueIds.flatMap((id) => [
+      redisDel(`conversations:v1:${id}:active`),
+      redisDel(`conversations:v1:${id}:archived`),
+    ]));
     return json({ id: conversation.id, existing: false }, 201);
   } catch (error) {
     return handleRouteError(error);

@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/session";
 import { handleRouteError, json, HttpError } from "@/lib/errors";
 import { assertSameOrigin } from "@/lib/origin";
 import { decodeCursor, encodeCursor } from "@/lib/pagination";
-import { notify } from "@/lib/notifications";
+import { notify, notifyMentions } from "@/lib/notifications";
 import { rateLimit } from "@/lib/rate-limit";
 import { isBlockedEitherWay } from "@/lib/visibility";
 import { addChatMessage, getChatMessages } from "@/lib/mongo-chat";
@@ -98,12 +98,30 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const sender = convo.members.find((member) => member.userId === user.id)?.user ?? null;
     const message = { ...stored, id: stored._id, sender };
     after(async () => {
-      await prisma.conversation.update({ where: { id }, data: { updatedAt: new Date() } });
-      await Promise.all(acceptedMembers.map(async (member) => {
-        await redisDel(`conversations:v1:${member.userId}`);
-        if (member.userId !== user.id) await notify({ userId: member.userId, actorId: user.id, type: "MESSAGE", entityId: id });
-      }
-      ));
+      await Promise.all([
+        prisma.conversation.update({ where: { id }, data: { updatedAt: new Date() } }),
+        prisma.conversationMember.updateMany({
+          where: { conversationId: id, userId: { not: user.id }, status: "ACCEPTED" },
+          data: { isArchived: false },
+        }),
+      ]);
+      await Promise.all([
+        ...acceptedMembers.map(async (member) => {
+          await Promise.all([
+            redisDel(`conversations:v1:${member.userId}:active`),
+            redisDel(`conversations:v1:${member.userId}:archived`),
+          ]);
+          if (member.userId !== user.id) await notify({ userId: member.userId, actorId: user.id, type: "MESSAGE", entityId: id });
+        }),
+        ...(parsed.v === 2
+          ? [notifyMentions({
+              text: parsed.text || "",
+              actorId: user.id,
+              entityId: id,
+              recipientIds: acceptedMembers.map((member) => member.userId),
+            })]
+          : []),
+      ]);
     });
     return json(message, 201);
   } catch (error) {

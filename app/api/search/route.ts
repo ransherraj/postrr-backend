@@ -17,6 +17,11 @@ export async function GET(req: Request) {
       return json({ users: [], posts: [] });
     }
     const blocked = [...(await blockedIdsFor(user.id))];
+    const hiddenPosts = await prisma.hiddenPost.findMany({
+      where: { userId: user.id },
+      select: { postId: true },
+    });
+    const hiddenPostIds = hiddenPosts.map((item) => item.postId);
     const users =
       q.length >= 1 && !author
         ? await prisma.user.findMany({
@@ -36,6 +41,7 @@ export async function GET(req: Request) {
       where: {
         status: "PUBLISHED",
         deletedAt: null,
+        id: hiddenPostIds.length ? { notIn: hiddenPostIds } : undefined,
         authorId: blocked.length ? { notIn: blocked } : undefined,
         ...(author ? { author: { username: { equals: author, mode: "insensitive" } } } : {}),
         ...(validKinds.has(kindParam)
@@ -62,8 +68,8 @@ export async function GET(req: Request) {
           status: "PUBLISHED",
           deletedAt: null,
           kind: { not: "STORY" },
+          id: { notIn: [...hiddenPostIds, ...posts.map((p) => p.id)] },
           authorId: blocked.length ? { notIn: blocked } : undefined,
-          id: { notIn: posts.map((p) => p.id) },
         },
         take: 60,
         orderBy: { createdAt: "desc" },

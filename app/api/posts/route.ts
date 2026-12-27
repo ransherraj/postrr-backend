@@ -11,7 +11,7 @@ import { blockedIdsFor, mutedIdsFor } from "@/lib/visibility";
 import { mediaKind } from "@/lib/media";
 import { publicUrlForKey } from "@/lib/storage";
 import { redisGet, redisSet } from "@/lib/redis-cache";
-import { notifyPostFollowers } from "@/lib/notifications";
+import { notifyMentions, notifyPostFollowers } from "@/lib/notifications";
 
 const detailsSchema = z
   .object({
@@ -35,6 +35,15 @@ const detailsSchema = z
       .max(240)
       .refine((v) => v === "" || v.startsWith("https://") || v.startsWith("http://"), "Invalid URL")
       .optional(),
+    occasion: z.string().trim().max(80).optional(),
+    occasionDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .refine((value) => {
+        const date = new Date(`${value}T00:00:00.000Z`);
+        return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+      })
+      .optional(),
   })
   .optional();
 
@@ -43,6 +52,7 @@ const createSchema = z.object({
   caption: z.string().min(1).max(4000),
   details: detailsSchema,
   uploadId: z.string().optional(),
+  scheduledAt: z.string().datetime().optional(),
 });
 
 export async function GET(req: Request) {
@@ -58,6 +68,13 @@ export async function GET(req: Request) {
     const take = 12;
     const blocked = await blockedIdsFor(user.id);
     const muted = await mutedIdsFor(user.id);
+    const hiddenPosts = await prisma.hiddenPost.findMany({
+      where: { userId: user.id },
+      select: { postId: true },
+    });
+    const hiddenPostFilter = hiddenPosts.length
+      ? { id: { notIn: hiddenPosts.map((item) => item.postId) } }
+      : {};
     const hiddenSet = new Set([...blocked, ...muted]);
     const now = new Date();
 
@@ -66,6 +83,7 @@ export async function GET(req: Request) {
         where: {
           status: "PUBLISHED",
           deletedAt: null,
+          ...hiddenPostFilter,
           kind: "STORY",
           expiresAt: { gt: now },
           ...(blocked.size ? { authorId: { notIn: [...blocked] } } : {}),
@@ -84,6 +102,7 @@ export async function GET(req: Request) {
         where: {
           status: "PUBLISHED",
           deletedAt: null,
+          ...hiddenPostFilter,
           OR: [{ kind: { not: "STORY" } }, { expiresAt: { gt: now } }],
           ...(hiddenSet.size ? { authorId: { notIn: [...hiddenSet] } } : {}),
         },
@@ -144,6 +163,7 @@ export async function GET(req: Request) {
         where: {
           status: "PUBLISHED",
           deletedAt: null,
+          ...hiddenPostFilter,
           kind: { not: "STORY" },
           ...(hiddenSet.size ? { authorId: { notIn: [...hiddenSet] } } : {}),
         },
@@ -162,6 +182,7 @@ export async function GET(req: Request) {
       where: {
         status: "PUBLISHED",
         deletedAt: null,
+        ...hiddenPostFilter,
         ...authorFilter,
         AND: [kindFilter, cursorWhere(cursor)],
       },
@@ -185,6 +206,10 @@ export async function POST(req: Request) {
     const user = await requireUser();
     await rateLimit(`post:${user.id}`, 40, 60 * 60 * 1000);
     const body = createSchema.parse(await req.json());
+    const scheduledAt = body.scheduledAt ? new Date(body.scheduledAt) : null;
+    if (scheduledAt && scheduledAt.getTime() <= Date.now()) {
+      throw new HttpError(400, "Scheduled time must be in the future");
+    }
     let media: {
       mediaKey: string | null;
       mediaUrl: string | null;
@@ -217,7 +242,9 @@ export async function POST(req: Request) {
     }
 
     const expiresAt =
-      body.kind === "STORY" ? new Date(Date.now() + 24 * 60 * 60 * 1000) : null;
+      body.kind === "STORY"
+        ? new Date((scheduledAt?.getTime() ?? Date.now()) + 24 * 60 * 60 * 1000)
+        : null;
 
     const post = await prisma.post.create({
       data: {
@@ -226,17 +253,24 @@ export async function POST(req: Request) {
         caption: body.caption,
         details: body.details,
         expiresAt,
+        scheduledAt,
+        status: scheduledAt ? "SCHEDULED" : "PUBLISHED",
         ...media,
       },
       include: postInclude(user.id),
     });
-    after(async () => {
-      try {
-        await notifyPostFollowers(user.id, post.id);
-      } catch (error: unknown) {
-        console.error("Could not notify followers about a new post", error);
-      }
-    });
+    if (!scheduledAt) {
+      after(async () => {
+        await Promise.all([
+          notifyPostFollowers(user.id, post.id).catch((error: unknown) =>
+            console.error("Could not notify followers about a new post", error),
+          ),
+          notifyMentions({ text: body.caption, actorId: user.id, entityId: post.id }).catch((error: unknown) =>
+            console.error("Could not notify users mentioned in a post", error),
+          ),
+        ]);
+      });
+    }
     return json(serializePost(post, user.id), 201);
   } catch (error) {
     return handleRouteError(error);

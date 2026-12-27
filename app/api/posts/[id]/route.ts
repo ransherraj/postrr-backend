@@ -32,6 +32,15 @@ const patchSchema = z.object({
         .max(240)
         .refine((v) => v === "" || v.startsWith("https://") || v.startsWith("http://"))
         .optional(),
+      occasion: z.string().trim().max(80).optional(),
+      occasionDate: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .refine((value) => {
+          const date = new Date(`${value}T00:00:00.000Z`);
+          return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+        })
+        .optional(),
     })
     .optional(),
   hide: z.boolean().optional(),
@@ -46,6 +55,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       include: postInclude(user.id),
     });
     if (!post || post.status === "DELETED") throw new HttpError(404, "Not found");
+    if (post.status === "SCHEDULED" && post.authorId !== user.id) throw new HttpError(404, "Not found");
     const blocked = await blockedIdsFor(user.id);
     if (blocked.has(post.authorId) && user.id !== post.authorId) {
       throw new HttpError(404, "Not found");

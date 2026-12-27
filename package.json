@@ -13,7 +13,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:push": "prisma db push",
-    "db:migrate-chat": "tsx scripts/migrate-chat-to-mongodb.ts"
+    "db:migrate-chat": "tsx scripts/migrate-chat-to-mongodb.ts",
+    "scheduled:publish": "tsx scripts/publish-scheduled-posts.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -30,6 +31,7 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "redis": "^6.4.0",
+    "sharp": "0.34.5",
     "zod": "^3.24.2"
   },
   "devDependencies": {

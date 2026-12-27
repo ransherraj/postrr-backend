@@ -15,6 +15,7 @@ enum Role {
 
 enum PostStatus {
   PUBLISHED
+  SCHEDULED
   HIDDEN
   DELETED
 }
@@ -62,6 +63,30 @@ enum MemberStatus {
   ACCEPTED
 }
 
+enum CallType {
+  VOICE
+  VIDEO
+}
+
+enum CallSessionStatus {
+  RINGING
+  ACTIVE
+  ENDED
+}
+
+enum CallParticipantStatus {
+  RINGING
+  ACCEPTED
+  DECLINED
+  LEFT
+}
+
+enum CallSignalType {
+  OFFER
+  ANSWER
+  ICE
+}
+
 enum NotificationType {
   LIKE
   COMMENT
@@ -69,6 +94,7 @@ enum NotificationType {
   FOLLOW_REQUEST
   GROUP_INVITE
   MESSAGE
+  MENTION
   POST
   REPORT
   SYSTEM
@@ -129,6 +155,7 @@ model User {
   likes               Like[]
   comments            Comment[]
   bookmarks           Bookmark[]
+  hiddenPosts         HiddenPost[]
   following           Follow[]            @relation("Follower")
   followers           Follow[]            @relation("Following")
   sentFollowRequests  FollowRequest[]     @relation("FollowRequester")
@@ -137,6 +164,10 @@ model User {
   messages            Message[]
   messageReactions    MessageReaction[]
   typingStates        TypingState[]
+  callsStarted     CallSession[] @relation("CallInitiator")
+  callMemberships  CallParticipant[]
+  signalsSent      CallSignal[] @relation("CallSignalSender")
+  signalsReceived  CallSignal[] @relation("CallSignalReceiver")
   notifications       Notification[]      @relation("NotificationRecipient")
   actedNotifications  Notification[]      @relation("NotificationActor")
   reportsFiled        Report[]            @relation("ReportReporter")
@@ -208,6 +239,7 @@ model Post {
   fileName   String?    @db.VarChar(180)
   views      Int        @default(0)
   expiresAt  DateTime?
+  scheduledAt DateTime?
   status     PostStatus @default(PUBLISHED)
   deletedAt  DateTime?
   createdAt  DateTime   @default(now())
@@ -217,6 +249,7 @@ model Post {
   likes      Like[]
   comments   Comment[]
   bookmarks  Bookmark[]
+  hiddenBy   HiddenPost[]
 
   @@index([authorId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
@@ -269,6 +302,19 @@ model Bookmark {
   @@index([userId, createdAt(sort: Desc)])
 }
 
+model HiddenPost {
+  userId    String
+  postId    String
+  reason    String   @db.VarChar(40)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
 model Follow {
   followerId  String
   followingId String
@@ -309,6 +355,7 @@ model Conversation {
   messages Message[]
   messageReactions MessageReaction[]
   typingStates TypingState[]
+  calls CallSession[]
 
   @@index([updatedAt(sort: Desc)])
 }
@@ -318,6 +365,7 @@ model ConversationMember {
   userId         String
   role           MemberRole @default(MEMBER)
   status         MemberStatus @default(ACCEPTED)
+  isArchived     Boolean     @default(false)
   lastReadAt     DateTime   @default(now())
   joinedAt       DateTime   @default(now())
 
@@ -326,6 +374,53 @@ model ConversationMember {
 
   @@id([conversationId, userId])
   @@index([userId, lastReadAt])
+}
+
+model CallSession {
+  id             String            @id @default(cuid())
+  conversationId String
+  initiatorId    String
+  type           CallType
+  status         CallSessionStatus @default(RINGING)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  endedAt        DateTime?
+
+  conversation Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  initiator    User               @relation("CallInitiator", fields: [initiatorId], references: [id], onDelete: Cascade)
+  participants CallParticipant[]
+  signals      CallSignal[]
+
+  @@index([conversationId, status, createdAt(sort: Desc)])
+}
+
+model CallParticipant {
+  callId    String
+  userId    String
+  status    CallParticipantStatus @default(RINGING)
+  updatedAt DateTime              @updatedAt
+
+  call CallSession @relation(fields: [callId], references: [id], onDelete: Cascade)
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([callId, userId])
+  @@index([userId, status, updatedAt(sort: Desc)])
+}
+
+model CallSignal {
+  id         String         @id @default(cuid())
+  callId     String
+  senderId   String
+  recipientId String
+  type       CallSignalType
+  payload    Json           @db.JsonB
+  createdAt  DateTime       @default(now())
+
+  call      CallSession @relation(fields: [callId], references: [id], onDelete: Cascade)
+  sender    User        @relation("CallSignalSender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient User        @relation("CallSignalReceiver", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([callId, recipientId, createdAt])
 }
 
 model Message {
@@ -469,6 +564,7 @@ model Upload {
   mimeType  String
   size      Int
   checksum  String?
+  imageFilter String?     @db.VarChar(16)
   status    UploadStatus @default(PENDING)
   createdAt DateTime     @default(now())
 

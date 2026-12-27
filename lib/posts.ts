@@ -68,6 +68,8 @@ export function serializePost(post: PostWithMeta, viewerId?: string) {
     fileName: post.fileName,
     views: post.views,
     expiresAt: post.expiresAt,
+    scheduledAt: post.scheduledAt,
+    status: post.status,
     createdAt: post.createdAt,
     updatedAt: post.updatedAt,
     edited,

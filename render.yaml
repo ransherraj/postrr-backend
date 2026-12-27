@@ -36,3 +36,20 @@ services:
         value: ""
       - key: AUTH_TEST_LOGIN
         value: "false"
+  - type: cron
+    name: postrr-scheduled-posts
+    runtime: node
+    plan: starter
+    region: oregon
+    schedule: "* * * * *"
+    buildCommand: npm install --legacy-peer-deps && npx prisma generate
+    startCommand: npm run scheduled:publish
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false

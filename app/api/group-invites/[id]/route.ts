@@ -23,14 +23,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         prisma.$executeRaw`UPDATE "ConversationMember" SET "status" = 'ACCEPTED', "lastReadAt" = NOW() WHERE "conversationId" = ${id} AND "userId" = ${user.id} AND "status" = 'PENDING'`,
         prisma.notification.updateMany({ where: { userId: user.id, type: "MESSAGE", entityId: id, readAt: null }, data: { readAt: new Date() } }),
       ]);
-      await redisDel(`conversations:v1:${user.id}`);
+      await Promise.all([
+        redisDel(`conversations:v1:${user.id}:active`),
+        redisDel(`conversations:v1:${user.id}:archived`),
+      ]);
       return json({ ok: true, status: "ACCEPTED" });
     }
     await prisma.$transaction([
       prisma.conversationMember.delete({ where: { conversationId_userId: { conversationId: id, userId: user.id } } }),
       prisma.notification.updateMany({ where: { userId: user.id, type: "MESSAGE", entityId: id, readAt: null }, data: { readAt: new Date() } }),
     ]);
-    await redisDel(`conversations:v1:${user.id}`);
+    await Promise.all([
+      redisDel(`conversations:v1:${user.id}:active`),
+      redisDel(`conversations:v1:${user.id}:archived`),
+    ]);
     return json({ ok: true, status: "DECLINED" });
   } catch (error) { return handleRouteError(error); }
 }
